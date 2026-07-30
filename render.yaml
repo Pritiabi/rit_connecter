@@ -1,0 +1,50 @@
+# Render Blueprint — describes the backend web service declaratively so it
+# can be created via "New +" -> "Blueprint" pointing at this repo, instead of
+# clicking through the manual service-creation form. Connecting this repo to
+# Render is a deliberate, separate step (not performed here) — this file is
+# inert until then.
+#
+# The frontend is deployed separately on Vercel (see frontend/vercel.json)
+# since Render's free tier is best suited to the stateful FastAPI/WebSocket
+# backend, and Vercel to the static React build.
+services:
+  - type: web
+    name: rit-connectors-api
+    runtime: python
+    rootDir: backend
+    plan: starter
+    # Single instance only — the WebSocket ConnectionManager (app/websockets/manager.py)
+    # keeps connections in-process memory. Render's autoscaling / multiple
+    # instances would split traffic across processes that don't share that
+    # state, silently breaking live broadcasts. Do not raise instance count
+    # or add `--workers` to the start command without first moving the
+    # connection registry to a shared broker (e.g. Redis pub/sub).
+    numInstances: 1
+    buildCommand: "pip install -r requirements.txt && alembic upgrade head"
+    startCommand: "uvicorn app.main:app --host 0.0.0.0 --port $PORT"
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_ALGORITHM
+        value: HS256
+      - key: ACCESS_TOKEN_EXPIRE_MINUTES
+        value: "720"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-flash-latest
+      - key: FRONTEND_URL
+        sync: false
+      - key: BACKEND_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: MAX_UPLOAD_SIZE_MB
+        value: "15"
